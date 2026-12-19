@@ -10,11 +10,11 @@
     body{margin:0;min-height:100svh;display:grid;place-items:center;padding:20px 12px 28px;background:radial-gradient(ellipse at 50% 15%,#55383d,#211c22 60%,#111115);font-family:Georgia,'Times New Roman',serif;color:#49354b}
     .scene{width:min(96vw,calc(77svh * 1.5),1100px);text-align:center}
     .eyebrow{margin:0 0 15px;color:#f8d78c;font:600 12px/1.4 system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;text-shadow:0 1px 8px #0008}
-    .book{position:relative;width:100%;aspect-ratio:3/2;perspective:1300px;filter:drop-shadow(0 25px 24px #0009);overflow:hidden;border-radius:12px}
-    .open-art,.closed-art{position:absolute;inset:0;background-repeat:no-repeat;background-position:center;background-size:100% 100%;transition:opacity .75s ease,transform 1s cubic-bezier(.2,.75,.25,1)}
-    .open-art{background-image:url('arte-aberto.png');opacity:0;transform:scale(.96)}
-    .closed-art{background-image:url('arte-capa.png');background-size:200% 100%;background-position:left center;border:1px solid #e8c679;border-radius:12px;opacity:1;transform:scale(1)}
-    .book.open .closed-art{opacity:0;transform:rotateX(-24deg) translateY(-8%);pointer-events:none}
+    .book{position:relative;width:100%;aspect-ratio:3/2;perspective:1800px;transform-style:preserve-3d;filter:drop-shadow(0 25px 24px #0009);overflow:visible;border-radius:12px}
+    .open-art,.closed-art{position:absolute;inset:0;background-repeat:no-repeat;background-position:center;background-size:100% 100%;border-radius:12px}
+    .open-art{z-index:1;background-image:url('arte-aberto.png');opacity:0;transform:scale(.96);transition:opacity .45s .55s ease,transform .8s .5s cubic-bezier(.2,.75,.25,1)}
+    .closed-art{z-index:2;background-image:url('arte-capa.png');background-size:200% 100%;background-position:left center;border:1px solid #e8c679;transform-origin:center top;backface-visibility:hidden;transition:transform 1.25s cubic-bezier(.2,.75,.25,1),opacity .01s 1.2s}
+    .book.open .closed-art{opacity:0;transform:rotateX(-178deg);pointer-events:none}
     .book.open .open-art{opacity:1;transform:scale(1)}
     .message{position:absolute;z-index:2;left:10%;right:10%;top:60%;height:32%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 10px;opacity:0;transform:translateY(12px);transition:opacity .6s .35s,transform .6s .35s;text-shadow:0 1px 0 #fff9}
     .book.open .message{opacity:1;transform:translateY(0)}
@@ -56,21 +56,48 @@
   </main>
   <script>
     const book=document.getElementById('book'),toggle=document.getElementById('toggle'),confettiButton=document.getElementById('confetti'),hint=document.getElementById('hint');
-    let audioContext,musicTimer,beat=0;
-    function sound(frequency,duration=.25,volume=.07,wave='triangle'){
-      const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type=wave;osc.frequency.value=frequency;
-      gain.gain.setValueAtTime(.0001,audioContext.currentTime);gain.gain.exponentialRampToValueAtTime(volume,audioContext.currentTime+.025);gain.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+duration);
-      osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+duration+.03);
+    let audioContext,musicTimer,accompanimentTimer;
+    function note(frequency,duration=.34,volume=.055,wave='sine',start=audioContext.currentTime){
+      const osc=audioContext.createOscillator(),gain=audioContext.createGain(),tone=audioContext.createBiquadFilter();
+      osc.type=wave;osc.frequency.value=frequency;tone.type='lowpass';tone.frequency.value=wave==='triangle'?1700:2600;
+      gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(volume,start+.035);gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+      osc.connect(tone);tone.connect(gain);gain.connect(audioContext.destination);osc.start(start);osc.stop(start+duration+.04);
     }
     function playBallet(){
       const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
-      if(!audioContext)audioContext=new AC();audioContext.resume();if(musicTimer)clearInterval(musicTimer);beat=0;
-      const melody=[784,880,988,1175,1047,988,880,784,659,784,880,1047,988,880,784,659,698,880,1047,1175,1319,1175,1047,880];
-      const chords=[[392,494,587],[349,440,523],[330,415,494],[294,370,440]];
-      const tick=()=>{if(!book.classList.contains('open'))return;const i=beat++%melody.length;sound(melody[i],.32,.075,'triangle');if(i%3===0){const chord=chords[Math.floor(i/3)%chords.length];sound(chord[0]/2,.5,.045,'triangle');sound(chord[1],.3,.022,'sine')}if(i%2===1)sound(melody[i]*2,.12,.018,'sine')};
-      tick();musicTimer=setInterval(tick,310);
+      if(!audioContext)audioContext=new AC();audioContext.resume();if(musicTimer)clearTimeout(musicTimer);if(accompanimentTimer)clearTimeout(accompanimentTimer);
+      // Valsa em 3/4: melodia leve por cima do baixo e dos acordes de uma caixinha musical.
+      const eighth=0.23,bar=6*eighth;
+      const tune=[
+        [659,2],[784,1],[880,1],[1047,2],[988,1],[880,1],
+        [784,2],[880,1],[988,1],[1175,2],[1047,1],[988,1],
+        [880,2],[784,1],[659,1],[784,2],[880,1],[784,1],
+        [698,2],[784,1],[880,1],[1047,2],[988,1],[880,1],
+        [784,2],[659,1],[784,1],[880,2],[784,1],[659,1],
+        [698,2],[880,1],[1047,1],[1175,2],[1047,1],[988,1],
+        [880,2],[784,1],[698,1],[784,3]
+      ];
+      const harmony=[{bass:262,chord:[392,523]},{bass:349,chord:[440,523]},{bass:330,chord:[415,494]},{bass:262,chord:[392,523]},{bass:294,chord:[440,587]},{bass:349,chord:[440,523]},{bass:262,chord:[392,523]}];
+      let melodyStep=0,barIndex=0,unit=0;
+      const melodyTick=()=>{
+        if(!book.classList.contains('open'))return;
+        const [hz,length]=tune[melodyStep];
+        note(hz,eighth*length*.88,.062,'sine');
+        if(melodyStep%3===0)note(hz*2,eighth*.65,.012,'sine');
+        melodyStep=(melodyStep+1)%tune.length;
+        musicTimer=setTimeout(melodyTick,eighth*length*1000);
+      };
+      const accompanimentTick=()=>{
+        if(!book.classList.contains('open'))return;
+        const beatInBar=unit%6,h=harmony[barIndex%harmony.length];
+        if(beatInBar===0){note(h.bass,.42,.035,'triangle');note(h.bass*2,.28,.015,'sine');}
+        if(beatInBar===2||beatInBar===4)h.chord.forEach(f=>note(f,.22,.018,'sine'));
+        unit++;if(unit%6===0)barIndex++;
+        accompanimentTimer=setTimeout(accompanimentTick,eighth*1000);
+      };
+      melodyTick();accompanimentTick();
     }
-    function toggleCard(){const isOpen=book.classList.toggle('open');toggle.textContent=isOpen?'Fechar cartão':'Abrir cartão';toggle.setAttribute('aria-expanded',String(isOpen));hint.textContent=isOpen?'Que seu dia seja tão lindo quanto você 💖':'Toque na capa para abrir seu cartão 💌';if(isOpen)playBallet();else if(musicTimer)clearInterval(musicTimer)}
+    function toggleCard(){const isOpen=book.classList.toggle('open');toggle.textContent=isOpen?'Fechar cartão':'Abrir cartão';toggle.setAttribute('aria-expanded',String(isOpen));hint.textContent=isOpen?'Que seu dia seja tão lindo quanto você 💖':'Toque na capa para abrir seu cartão 💌';if(isOpen)playBallet();else{if(musicTimer)clearTimeout(musicTimer);if(accompanimentTimer)clearTimeout(accompanimentTimer)}}
     function releaseConfetti(){const colors=['#f56f91','#ffd05e','#9bd7ec','#bd8be8','#79cba0','#ff9b62'];for(let i=0;i<120;i++){const piece=document.createElement('i');piece.className='confetti-piece';piece.style.left=Math.random()*100+'vw';piece.style.backgroundColor=colors[i%colors.length];piece.style.setProperty('--drift',(Math.random()-.5)*42+'vw');piece.style.setProperty('--spin',(Math.random()*1000+360)+'deg');piece.style.setProperty('--duration',(Math.random()*2.2+2.4)+'s');piece.style.animationDelay=Math.random()*.6+'s';document.body.appendChild(piece);piece.addEventListener('animationend',()=>piece.remove(),{once:true})}}
     toggle.addEventListener('click',toggleCard);confettiButton.addEventListener('click',releaseConfetti);document.querySelector('.closed-art').addEventListener('click',toggleCard);
   </script>
